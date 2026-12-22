@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spin Wheel</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --surface: #ffffff;
+    --ink: #171719;
+    --muted: #74747b;
+    --soft: #f5f5f7;
+    --radius-pill: 50px;
+    --radius-drawer: 44px;
+    --ease-spring: cubic-bezier(.22, 1, .36, 1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+    overflow-x: hidden;
+  }
+  body {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, Arial, sans-serif;
+    padding: 66px 12px 24px;
+  }
+  body.drawer-open {
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  /* v68 Header: 3-button floating layout (icon + pill bar + icon) */
+  .header {
+    position: fixed;
+    top: 10px;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    pointer-events: none;
+  }
+  .header-bar {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 780px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .header-icon {
+    flex: 0 0 45px;
+    width: 45px;
+    height: 45px;
+    min-width: 45px;
+    min-height: 45px;
+    max-width: 45px;
+    max-height: 45px;
+    border-radius: var(--radius-pill);
+    background: #171719;
+    color: #fff;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform .24s var(--ease-spring);
+  }
+  .header-icon:active { transform: scale(0.9); }
+  .header-icon svg {
+    width: 20px;
+    height: 20px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .header-pill {
+    flex: 1 1 auto;
+    height: 45px;
+    min-height: 45px;
+    max-height: 45px;
+    padding: 0;
+    border-radius: var(--radius-pill);
+    background: #171719;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .header-title {
+    font-size: 13.5px;
+    font-weight: 800;
+    letter-spacing: -0.2px;
+    color: #fff;
+    white-space: nowrap;
+  }
+  .header-meta {
+    margin-left: auto;
+    font-size: 12px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.68);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .header-nav-add {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: #fff;
+    font: 800 13.5px/1 Inter, system-ui, sans-serif;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .18s var(--ease-spring), background .18s ease;
+  }
+  .header-nav-add:active {
+    transform: scale(0.97);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Wheel */
+  .wheel-stage {
+    position: relative;
+    width: min(82vw, 340px);
+    height: min(82vw, 340px);
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wheel-pointer {
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 13px solid transparent;
+    border-right: 13px solid transparent;
+    border-top: 24px solid #171719;
+    z-index: 4;
+    filter: drop-shadow(0 4px 10px rgba(23, 23, 25, .24));
+  }
+  .wheel-disc {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #171719;
+    position: relative;
+    box-shadow: 0 14px 34px rgba(23, 23, 25, 0.16), inset 0 0 0 6px rgba(255, 255, 255, 0.9);
+    transform: rotate(0deg);
+    transition: transform 3.8s cubic-bezier(.14, .88, .18, 1);
+    overflow: hidden;
+  }
+  .wheel-lines {
+    width: 100%;
+    height: 100%;
+    display: block;
+    shape-rendering: geometricPrecision;
+  }
+  .wheel-center {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #fff;
+    color: #171719;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    font: 800 10.5px/1 Inter, system-ui, sans-serif;
+    letter-spacing: 0.3px;
+    z-index: 3;
+    cursor: pointer;
+    box-shadow: 0 8px 20px rgba(23, 23, 25, 0.25);
+    transition: transform .2s var(--ease-spring), opacity .2s ease;
+  }
+  .wheel-center:active { transform: translate(-50%, -50%) scale(0.92); }
+  .wheel-center:disabled { opacity: 0.55; cursor: not-allowed; }
+  .wheel-center small {
+    font-size: 8px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+
+  /* Winner Popup Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.42);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    touch-action: none;
+    transition: opacity .24s var(--ease-spring), visibility 0s linear .24s;
+    z-index: 4000;
+  }
+  .modal-backdrop.open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity .24s var(--ease-spring), visibility 0s linear 0s;
+  }
+  .winner-modal {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: min(90vw, 360px);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 36px;
+    padding: 24px 20px 20px;
+    text-align: center;
+    z-index: 4001;
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    box-shadow: 0 24px 60px rgba(23, 23, 25, 0.26);
+    transition: transform .28s var(--ease-spring), opacity .2s ease, visibility 0s linear .28s;
+  }
+  .winner-modal.open {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform .28s var(--ease-spring), opacity .2s ease, visibility 0s linear 0s;
+  }
+  .winner-modal-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 6px;
+  }
+  .winner-modal-name {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin: 0 0 12px;
+    word-break: break-word;
+  }
+  .winner-modal-amount {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: var(--radius-pill);
+    background: #171719;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 18px;
+  }
+  .winner-modal-btn {
+    width: 100%;
+    height: 48px;
+    border-radius: var(--radius-pill);
+    border: 0;
+    background: #171719;
+    color: #fff;
+    font: 700 14px Inter, system-ui, sans-serif;
+    cursor: pointer;
+    transition: transform .18s var(--ease-spring);
+  }
+  .winner-modal-btn:active { transform: scale(0.96); }
+
+  /* v68 Overlay & Locked Bottom Drawer */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.38);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    touch-action: none;
+    transition: opacity .34s var(--ease-spring), visibility 0s linear .34s;
+    z-index: 3000;
+  }
+  .overlay.open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity .34s var(--ease-spring), visibility 0s linear 0s;
+  }
+  .drawer {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    max-width: 720px;
+    margin: 0 auto;
+    max-height: min(85dvh, 620px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    background: #fff;
+    color: #171719;
+    border-radius: var(--radius-drawer);
+    padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+    z-index: 3001;
+    transform: translate3d(0, calc(100% + 24px), 0);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: transform .34s var(--ease-spring), opacity .22s ease, visibility 0s linear .34s;
+  }
+  .drawer.open {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: transform .34s var(--ease-spring), opacity .22s ease, visibility 0s linear 0s;
+  }
+  .drawer-handle {
+    width: 42px;
+    height: 5px;
+    border-radius: 99px;
+    background: #dcdce2;
+    margin: 0 auto 14px;
+  }
+  .drawer-title {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    margin: 0 0 14px;
+    text-align: center;
+  }
+  .drawer-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .drawer-field {
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: var(--soft);
+    border-radius: var(--radius-pill);
+    padding: 0 18px;
+    height: 50px;
+  }
+  .drawer-field input {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #171719;
+    font: 600 14px Inter, system-ui, sans-serif;
+  }
+  .drawer-field span {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--muted);
+    margin-left: 8px;
+  }
+  .player-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 150px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-bottom: 14px;
+  }
+  .player-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--soft);
+    color: #171719;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .player-chip button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 2px;
+  }
+  .drawer-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .drawer-btn {
+    height: 50px;
+    border-radius: var(--radius-pill);
+    border: 0;
+    background: #171719;
+    color: #fff;
+    font: 700 14px Inter, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .drawer-btn.secondary {
+    background: var(--soft);
+    color: #171719;
+  }
+</style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-bar">
+      <nav class="header-pill" aria-label="Add player">
+        <button class="header-nav-add" id="openAddBtn" type="button">Qo'shish</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wheel-stage" aria-label="Reward wheel">
+    <div class="wheel-pointer" aria-hidden="true"></div>
+    <div class="wheel-disc" id="wheelDisc">
+      <svg class="wheel-lines" id="wheelSvg" viewBox="0 0 244 244" aria-hidden="true"></svg>
+      <div class="wheel-hub-cutout" id="wheelHubCutout" aria-hidden="true"></div>
+    </div>
+    <button class="wheel-center" id="spinBtn" type="button" aria-label="Spin Wheel">
+      <span>SPIN</span>
+      <small id="wheelChance">25.0%</small>
+    </button>
+  </div>
+
+  <div class="modal-backdrop" id="winnerBackdrop"></div>
+  <section class="winner-modal" id="winnerModal" role="dialog" aria-modal="true" aria-labelledby="winnerName">
+    <p class="winner-modal-label">Yutuq aniqlandi</p>
+    <h2 class="winner-modal-name" id="winnerName">-</h2>
+    <div class="winner-modal-amount" id="winnerAmount">+0.00 TRX</div>
+    <button class="winner-modal-btn" id="closeWinnerModalBtn" type="button">Yopish</button>
+  </section>
+
+  <div class="overlay" id="overlay"></div>
+  <section class="drawer" id="addDrawer" role="dialog" aria-modal="true" aria-label="Odam va yutuq sozlamalari">
+    <div class="drawer-handle"></div>
+    <h2 class="drawer-title">Odam qo'shish</h2>
+    <div class="drawer-fields">
+      <label class="drawer-field">
+        <input id="playerNameInput" type="text" maxlength="24" placeholder="Ism kiriting (masalan: Ali)">
+      </label>
+      <label class="drawer-field">
+        <input id="prizeTextInput" type="text" maxlength="40" placeholder="Miqdor yoki birlik (masalan: 100 TRX, 50 ball)">
+      </label>
+    </div>
+    <div class="player-list" id="playerList"></div>
+    <div class="drawer-actions">
+      <button class="drawer-btn secondary" id="closeDrawerBtn" type="button">Yopish</button>
+      <button class="drawer-btn" id="addPlayerBtn" type="button">Qo'shish</button>
+    </div>
+  </section>
+
+<script>
+(() => {
+  const sectors = [
+    "Player 1", "Player 2", "Player 3", "Player 4"
+  ];
+  const palette = ["#ff5c5c", "#ffb830", "#2ec4b6", "#4361ee", "#b5179e", "#06d6a0", "#f77f00", "#7209b7"];
+
+  const wheelDisc = document.getElementById("wheelDisc");
+  const wheelSvg = document.getElementById("wheelSvg");
+  const wheelHubCutout = document.getElementById("wheelHubCutout");
+  const spinBtn = document.getElementById("spinBtn");
+  const chanceEl = document.getElementById("wheelChance");
+  const countEl = document.getElementById("playerCount");
+  const winnerBackdrop = document.getElementById("winnerBackdrop");
+  const winnerModal = document.getElementById("winnerModal");
+  const winnerNameEl = document.getElementById("winnerName");
+  const winnerAmountEl = document.getElementById("winnerAmount");
+  const closeWinnerModalBtn = document.getElementById("closeWinnerModalBtn");
+
+  const openAddBtn = document.getElementById("openAddBtn");
+  const closeDrawerBtn = document.getElementById("closeDrawerBtn");
+  const addPlayerBtn = document.getElementById("addPlayerBtn");
+  const playerNameInput = document.getElementById("playerNameInput");
+  const prizeTextInput = document.getElementById("prizeTextInput");
+  const playerList = document.getElementById("playerList");
+  const overlay = document.getElementById("overlay");
+  const addDrawer = document.getElementById("addDrawer");
+
+  let currentDeg = 0;
+  let spinning = false;
+  let spinTimer = null;
+  let prizeLabel = "";
+  let drawerOpen = false;
+
+  let touchStartX = 0, touchStartY = 0;
+  document.addEventListener("touchstart", (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (!e.touches || e.touches.length !== 1) return;
+    const dx = Math.abs(e.touches[0].clientX - touchStartX);
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dx > dy && dx > 8) e.preventDefault();
+  }, { passive: false });
+
+  function openDrawer() {
+    drawerOpen = true;
+    document.body.classList.add("drawer-open");
+    overlay.classList.add("open");
+    addDrawer.classList.add("open");
+    setTimeout(() => playerNameInput.focus(), 120);
+  }
+  function closeDrawer() {
+    drawerOpen = false;
+    document.body.classList.remove("drawer-open");
+    overlay.classList.remove("open");
+    addDrawer.classList.remove("open");
+  }
+
+  const polar = (cx, cy, deg, r) => {
+    const rad = ((deg - 90) * Math.PI) / 180;
+    return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+  };
+
+  function syncHubCutout() {
+    const btnSize = spinBtn.offsetWidth || 56;
+    const gapPx = 2;
+    const holeSize = btnSize + gapPx * 2;
+    if (!wheelHubCutout) return;
+    wheelHubCutout.style.cssText = `
+      position:absolute;
+      left:50%;
+      top:50%;
+      width:${holeSize}px;
+      height:${holeSize}px;
+      transform:translate(-50%,-50%);
+      border-radius:50%;
+      background:#171719;
+      pointer-events:none;
+      z-index:2;
+    `;
+  }
+
+  function renderPlayers() {
+    prizeLabel = prizeTextInput ? prizeTextInput.value.trim() : "";
+    if (countEl) countEl.textContent = prizeLabel ? `${sectors.length} ta · ${prizeLabel}` : `${sectors.length} ta`;
+    if (chanceEl) chanceEl.textContent = `${(100 / sectors.length).toFixed(1)}%`;
+
+    playerList.innerHTML = sectors.map((name, idx) => `
+      <span class="player-chip">
+        <span>${name}</span>
+        ${sectors.length > 2 ? `<button type="button" data-idx="${idx}" aria-label="O'chirish">×</button>` : ""}
+      </span>
+    `).join("");
+
+    playerList.querySelectorAll("button[data-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const idx = Number(btn.dataset.idx);
+        if (sectors.length <= 2) return;
+        sectors.splice(idx, 1);
+        renderPlayers();
+        renderWheel();
+      });
+    });
+  }
+
+  function renderWheel() {
+    syncHubCutout();
+    const count = sectors.length;
+    const step = 360 / count;
+    const cx = 122, cy = 122, outerR = 122;
+
+    const cells = sectors.map((name, i) => {
+      const start = i * step;
+      const end = (i + 1) * step;
+      const mid = (start + end) / 2;
+      const largeArc = (end - start) > 180 ? 1 : 0;
+
+      const [ox1, oy1] = polar(cx, cy, start, outerR);
+      const [ox2, oy2] = polar(cx, cy, end, outerR);
+
+      const d = [
+        `M ${cx} ${cy}`,
+        `L ${ox1.toFixed(2)} ${oy1.toFixed(2)}`,
+        `A ${outerR} ${outerR} 0 ${largeArc} 1 ${ox2.toFixed(2)} ${oy2.toFixed(2)}`,
+        "Z"
+      ].join(" ");
+
+      const shortName = name.length > 12 ? name.slice(0, 11) + "…" : name;
+      const [tx, ty] = polar(cx, cy, mid, outerR * 0.62);
+      const rot = (mid > 180) ? mid + 90 : mid - 90;
+
+      return `
+        <g>
+          <path d="${d}" fill="${palette[i % palette.length]}" stroke="none" />
+          <text x="${tx.toFixed(2)}" y="${ty.toFixed(2)}" transform="rotate(${rot.toFixed(2)} ${tx.toFixed(2)} ${ty.toFixed(2)})" fill="#171719" font-size="11" font-weight="800" text-anchor="middle" dominant-baseline="central">${shortName}</text>
+        </g>
+      `;
+    }).join("");
+
+    const rim = `<circle cx="${cx}" cy="${cy}" r="${outerR - 1}" fill="none" stroke="#171719" stroke-width="2" />`;
+    wheelSvg.innerHTML = `<g shape-rendering="geometricPrecision">${cells}${rim}</g>`;
+  }
+
+  function addPlayer() {
+    const val = playerNameInput.value.trim();
+    if (!val || sectors.length >= 24) return;
+    sectors.push(val);
+    playerNameInput.value = "";
+    renderPlayers();
+    renderWheel();
+  }
+
+  function openWinnerModal(name, amountText) {
+    winnerNameEl.textContent = name;
+    if (amountText) {
+      winnerAmountEl.textContent = amountText;
+      winnerAmountEl.style.display = "";
+    } else {
+      winnerAmountEl.style.display = "none";
+    }
+    winnerBackdrop.classList.add("open");
+    winnerModal.classList.add("open");
+  }
+  function closeWinnerModal() {
+    winnerBackdrop.classList.remove("open");
+    winnerModal.classList.remove("open");
+  }
+
+  openAddBtn.addEventListener("click", openDrawer);
+  closeDrawerBtn.addEventListener("click", closeDrawer);
+  overlay.addEventListener("click", closeDrawer);
+  closeWinnerModalBtn.addEventListener("click", closeWinnerModal);
+  winnerBackdrop.addEventListener("click", closeWinnerModal);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (winnerModal.classList.contains("open")) closeWinnerModal();
+    else if (drawerOpen) closeDrawer();
+  });
+  addPlayerBtn.addEventListener("click", addPlayer);
+  prizeTextInput?.addEventListener("input", renderPlayers);
+  playerNameInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") addPlayer();
+  });
+
+  const resetWheelBtn = document.getElementById("resetWheelBtn");
+  const quickSpinBtn = document.getElementById("quickSpinBtn");
+  resetWheelBtn?.addEventListener("click", () => {
+    if (spinning) return;
+    currentDeg = 0;
+    wheelDisc.style.transition = "none";
+    wheelDisc.style.transform = "rotate(0deg)";
+    void wheelDisc.offsetWidth;
+    wheelDisc.style.transition = "transform 3.8s cubic-bezier(.14, .88, .18, 1)";
+    closeWinnerModal();
+  });
+  quickSpinBtn?.addEventListener("click", () => spinBtn.click());
+
+  renderPlayers();
+  renderWheel();
+  window.addEventListener("resize", renderWheel);
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(renderWheel);
+    ro.observe(wheelDisc);
+    ro.observe(spinBtn);
+  }
+
+  function finishSpin(winner) {
+    clearTimeout(spinTimer);
+    spinning = false;
+    spinBtn.disabled = false;
+    renderWheel();
+    openWinnerModal(sectors[winner], prizeLabel);
+  }
+
+  spinBtn.addEventListener("click", () => {
+    if (spinning) return;
+    spinning = true;
+    spinBtn.disabled = true;
+    clearTimeout(spinTimer);
+    closeWinnerModal();
+
+    const count = sectors.length;
+    const step = 360 / count;
+    const winner = Math.floor(Math.random() * count);
+    const start = winner * step;
+    const targetAngle = start + step * (0.2 + Math.random() * 0.6);
+    const normalized = ((currentDeg % 360) + 360) % 360;
+    const delta = ((360 - targetAngle - normalized) % 360 + 360) % 360;
+    currentDeg += 360 * 5 + delta;
+
+    wheelDisc.style.transform = `rotate(${currentDeg}deg)`;
+
+    const onEnd = (e) => {
+      if (e && e.propertyName !== "transform") return;
+      wheelDisc.removeEventListener("transitionend", onEnd);
+      finishSpin(winner);
+    };
+    wheelDisc.addEventListener("transitionend", onEnd);
+
+    spinTimer = setTimeout(() => {
+      wheelDisc.removeEventListener("transitionend", onEnd);
+      finishSpin(winner);
+    }, 4100);
+  });
+})();
+</script>
+</body>
+</html>
